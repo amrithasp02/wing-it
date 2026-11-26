@@ -1,0 +1,336 @@
+import { useMemo, useState } from "react";
+import { displayName, useApp } from "../lib/app-context";
+import { dataUrlToPhoto, uid } from "../lib/api";
+import type { IdSource, Sighting, SpeciesRef } from "../lib/types";
+import { Confirm, PhotoView, TopBar, formatDate, todayIso } from "../components/ui";
+
+export const SOURCE_LABEL: Record<IdSource, string> = {
+  ai_confirmed: "AI suggestion, confirmed by you",
+  user_selected: "Chosen by you",
+  unidentified: "Unidentified",
+  pending: "Waiting to be identified",
+};
+
+/* ------------------------------------------------------------------ save */
+
+export function SaveSighting({ species, source }: { species: SpeciesRef | null; source: IdSource }) {
+  const { session, saveSighting, setSession, reset, toast, sightings } = useApp();
+  const existing = session?.editingId ? sightings.find((s) => s.id === session.editingId) : undefined;
+  const [date, setDate] = useState(existing?.date ?? todayIso());
+  const [place, setPlace] = useState(existing?.place ?? "");
+  const [note, setNote] = useState(existing?.note ?? "");
+  const [saving, setSaving] = useState(false);
+  if (!session) return null;
+
+  const save = async () => {
+    setSaving(true);
+    const s: Sighting = {
+      id: existing?.id ?? uid(),
+      createdAt: existing?.createdAt ?? Date.now(),
+      date,
+      place: place.trim(),
+      note: note.trim(),
+      photos: session.photos.map((p) => p.dataUrl),
+      species,
+      source,
+      aiSuggestions: session.result?.candidates ?? [],
+      aiStatus: session.result?.status ?? null,
+      favorite: existing?.favorite ?? false,
+      quiz:
+        session.quizGuess !== undefined
+          ? { guess: session.quizGuess, matchedTop: session.quizGuess === session.result?.candidates[0]?.scientific_name }
+          : existing?.quiz,
+    };
+    await saveSighting(s);
+    setSession(null);
+    toast(existing ? "Sighting updated" : "Saved to your scrapbook");
+    reset("scrapbook", [{ name: "scrapbook" }, { name: "detail", id: s.id }]);
+  };
+
+  return (
+    <div className="screen">
+      <TopBar back="Back" />
+      <h1>Keep this moment</h1>
+      <p className="sub">
+        {species ? displayName(species) : "Unidentified bird"} · {SOURCE_LABEL[source].toLowerCase()}
+      </p>
+      <PhotoView src={session.photos[0].dataUrl} alt="Your bird photo" className="short" />
+      <label className="field">
+        <span>Date</span>
+        <input className="input" type="date" value={date} max={todayIso()} onChange={(e) => setDate(e.target.value)} />
+      </label>
+      <label className="field">
+        <span>Place (optional)</span>
+        <input className="input" value={place} onChange={(e) => setPlace(e.target.value)} placeholder="e.g. Neighborhood park" />
+      </label>
+      <label className="field">
+        <span>Field note (optional)</span>
+        <textarea className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="What was it doing? What did you hear?" />
+      </label>
+      <div className="callout soft">
+        <h2>🔒 Private to you</h2>
+        <p>Sightings are stored only on this device. Locations are never added or shared automatically.</p>
+      </div>
+      <button className="btn primary" onClick={save} disabled={saving}>
+        {existing ? "Update sighting" : "Save to my scrapbook"}
+      </button>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------- scrapbook */
+
+type Filter = "all" | "favorites" | "unidentified" | "pending";
+const INTRO_KEY = "wingit.scrapbookIntroSeen";
+
+export function Scrapbook() {
+  const { sightings, push, saveSighting, reset } = useApp();
+  const [filter, setFilter] = useState<Filter>("all");
+  const [intro, setIntro] = useState(localStorage.getItem(INTRO_KEY) !== "1");
+  const pendingCount = sightings.filter((s) => s.source === "pending").length;
+
+  const shown = useMemo(
+    () =>
+      sightings.filter((s) =>
+        filter === "favorites" ? s.favorite : filter === "unidentified" ? s.source === "unidentified" : filter === "pending" ? s.source === "pending" : true,
+      ),
+    [sightings, filter],
+  );
+
+  const groups = useMemo(() => {
+    const m = new Map<string, Sighting[]>();
+    for (const s of shown) {
+      const k = s.date.slice(0, 7);
+      m.set(k, [...(m.get(k) ?? []), s]);
+    }
+    return [...m.entries()];
+  }, [shown]);
+
+  const species = new Set(sightings.filter((s) => s.species).map((s) => s.species!.scientific_name.toLowerCase())).size;
+  const quizzes = sightings.filter((s) => s.quiz && s.quiz.guess !== null);
+  const quizRight = quizzes.filter((s) => s.quiz!.matchedTop).length;
+
+  return (
+    <div className="screen">
+      <TopBar />
+      <h1>My scrapbook</h1>
+      <p className="sub">
+        Little encounters. Lasting memories.
+        {sightings.length > 0 && ` ${species} ${species === 1 ? "species" : "species"} so far.`}
+        {quizzes.length > 0 && ` Quiz: ${quizRight}/${quizzes.length} matched the model.`}
+      </p>
+
+      {intro && (
+        <div className="callout soft" style={{ marginBottom: 14 }}>
+          <h2>Your private field journal</h2>
+          <p>Every bird you save lands here with its photo, date, and notes. Revisit the clues later, fix an ID, or favorite the moments you love.</p>
+          <button
+            className="link"
+            style={{ marginTop: 8 }}
+            onClick={() => {
+              localStorage.setItem(INTRO_KEY, "1");
+              setIntro(false);
+            }}
+          >
+            Got it
+          </button>
+        </div>
+      )}
+
+      <div className="chips">
+        {(
+          [
+            ["all", "All"],
+            ["favorites", "Favorites"],
+            ["unidentified", "Unidentified"],
+            ...(pendingCount ? ([["pending", `To identify (${pendingCount})`]] as const) : []),
+          ] as [Filter, string][]
+        ).map(([f, label]) => (
+          <button key={f} className={`chip ${filter === f ? "on" : ""}`} onClick={() => setFilter(f)}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {shown.length === 0 && (
+        <div className="empty">
+          <p>{sightings.length === 0 ? "No sightings yet. Your first bird is out there." : "Nothing here yet."}</p>
+          {sightings.length === 0 && (
+            <button className="btn primary" onClick={() => reset("identify", [{ name: "home" }])}>
+              Identify a bird
+            </button>
+          )}
+        </div>
+      )}
+
+      {groups.map(([month, items]) => (
+        <div key={month}>
+          <div className="label">
+            {formatDate(month + "-01", { month: "long", year: "numeric" })} · {items.length} {items.length === 1 ? "sighting" : "sightings"}
+          </div>
+          <div className="grid">
+            {items.map((s) => (
+              <div key={s.id} style={{ position: "relative" }}>
+                <button className="tile" style={{ width: "100%" }} onClick={() => push({ name: "detail", id: s.id })}>
+                  <PhotoView src={s.photos[0]} alt="" className="square" />
+                  <div className="t">{s.species ? displayName(s.species) : s.source === "pending" ? "Not identified yet" : "Unidentified"}</div>
+                  <div className="m">
+                    {formatDate(s.date)}
+                    {s.place && ` · ${s.place}`}
+                  </div>
+                  <div className="m">{SOURCE_LABEL[s.source]}</div>
+                </button>
+                <button
+                  className={`heart ${s.favorite ? "on" : ""}`}
+                  aria-label={s.favorite ? "Remove from favorites" : "Add to favorites"}
+                  onClick={() => saveSighting({ ...s, favorite: !s.favorite })}
+                >
+                  {s.favorite ? "♥" : "♡"}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- detail */
+
+export function Detail({ id }: { id: string }) {
+  const { sightings, push, saveSighting, removeSighting, pop, toast, setSession } = useApp();
+  const s = sightings.find((x) => x.id === id);
+  const [photoIdx, setPhotoIdx] = useState(0);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  if (!s) {
+    return (
+      <div className="screen">
+        <TopBar back="Scrapbook" />
+        <p className="sub">This sighting was deleted.</p>
+      </div>
+    );
+  }
+  const subject = { photos: s.photos, candidates: s.aiSuggestions, sightingId: s.id };
+
+  const identifyNow = async () => {
+    const photos = await Promise.all(s.photos.map(dataUrlToPhoto));
+    setSession({ photos, learnMode: localStorage.getItem("wingit.learnMode") === "1", result: null, editingId: s.id });
+    push({ name: "analyzing" });
+  };
+
+  return (
+    <div className="screen">
+      <TopBar back="Scrapbook" />
+      <h1>{s.species ? displayName(s.species) : s.source === "pending" ? "Not identified yet" : "Unidentified bird"}</h1>
+      {s.species && <div className="sci">{s.species.scientific_name}</div>}
+      <p className="sub" style={{ marginTop: 6 }}>
+        {formatDate(s.date, { month: "long", day: "numeric", year: "numeric" })}
+        {s.place && ` · ${s.place}`}
+      </p>
+      <PhotoView src={s.photos[photoIdx] ?? s.photos[0]} alt="Your bird photo" />
+      {s.photos.length > 1 && (
+        <div className="thumb-row">
+          {s.photos.map((p, i) => (
+            <button key={i} className={`thumb ${i === photoIdx ? "active" : ""}`} onClick={() => setPhotoIdx(i)}>
+              <img src={p} alt="" />
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="label">{SOURCE_LABEL[s.source]} · Private</div>
+      {s.note ? <p style={{ margin: 0 }}>{s.note}</p> : <p className="small">No field note yet.</p>}
+
+      {s.source === "pending" ? (
+        <>
+          <button className="btn primary" onClick={identifyNow}>
+            Identify now
+          </button>
+          <button className="btn" onClick={() => push({ name: "choose", subject })}>
+            I know this bird: enter it myself
+          </button>
+        </>
+      ) : null}
+
+      <div className="row">
+        <button className="btn" onClick={() => push({ name: "edit", id: s.id })}>
+          Edit notes
+        </button>
+        <button
+          className="btn"
+          onClick={() => {
+            saveSighting({ ...s, favorite: !s.favorite });
+            toast(s.favorite ? "Removed from favorites" : "Added to favorites");
+          }}
+        >
+          {s.favorite ? "♥ Favorited" : "♡ Favorite"}
+        </button>
+      </div>
+      {s.species && (
+        <button className="btn" onClick={() => push({ name: "clues", subject, species: s.species! })}>
+          Revisit identification clues
+        </button>
+      )}
+      {s.source !== "pending" && (
+        <button className="btn" onClick={() => (s.aiSuggestions.length ? push({ name: "choose", subject }) : identifyNow())}>
+          {s.species ? "Change identification" : "Try identifying again"}
+        </button>
+      )}
+      <button className="btn danger" onClick={() => setConfirmDelete(true)}>
+        Delete sighting
+      </button>
+      {confirmDelete && (
+        <Confirm
+          title="Delete this sighting?"
+          body="The photo and notes will be removed from this device. This can't be undone."
+          confirm="Delete"
+          onCancel={() => setConfirmDelete(false)}
+          onConfirm={async () => {
+            await removeSighting(s.id);
+            toast("Sighting deleted");
+            pop();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+export function EditSighting({ id }: { id: string }) {
+  const { sightings, saveSighting, pop, toast } = useApp();
+  const s = sightings.find((x) => x.id === id);
+  const [date, setDate] = useState(s?.date ?? todayIso());
+  const [place, setPlace] = useState(s?.place ?? "");
+  const [note, setNote] = useState(s?.note ?? "");
+  if (!s) return null;
+  return (
+    <div className="screen">
+      <TopBar back="Sighting" />
+      <h1>Edit sighting</h1>
+      <p className="sub">{s.species ? displayName(s.species) : "Unidentified bird"}</p>
+      <PhotoView src={s.photos[0]} alt="Your bird photo" className="short" />
+      <label className="field">
+        <span>Date</span>
+        <input className="input" type="date" value={date} max={todayIso()} onChange={(e) => setDate(e.target.value)} />
+      </label>
+      <label className="field">
+        <span>Place (optional)</span>
+        <input className="input" value={place} onChange={(e) => setPlace(e.target.value)} />
+      </label>
+      <label className="field">
+        <span>Field note (optional)</span>
+        <textarea className="input" value={note} onChange={(e) => setNote(e.target.value)} />
+      </label>
+      <button
+        className="btn primary"
+        onClick={async () => {
+          await saveSighting({ ...s, date, place: place.trim(), note: note.trim() });
+          toast("Sighting updated");
+          pop();
+        }}
+      >
+        Save changes
+      </button>
+    </div>
+  );
+}
