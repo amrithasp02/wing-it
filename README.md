@@ -77,7 +77,7 @@ hf upload <your-username>/wing-it . . --repo-type space --commit-message "Update
 - The app is then at `https://<your-username>-wing-it.hf.space`. Use that direct link rather than the huggingface.co page,
   so the camera and location prompts aren't blocked by the embedding frame.
 - Free Spaces go to sleep after 48 h without visits and take ~1 min to wake. Open the link a few minutes before a demo or study session.
-- Expect ~0.5–1 s per identification and ~7–15 s for "Where the model looked" on the free CPU.
+- Expect ~0.5–1 s per identification and ~20–30 s for "Where the model looked" on the free CPU (measured ~25 s).
 - Space visibility (public or private) is set in the Space settings. Sightings stay in each visitor's own browser.
 
 ## How the AI works

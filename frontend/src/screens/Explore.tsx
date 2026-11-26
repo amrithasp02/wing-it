@@ -73,6 +73,11 @@ export function Clues({ subject, species }: { subject: Subject; species: Species
           )}
         </button>
       )}
+      {!heat && heatState !== "error" && (
+        <p className="small" style={{ marginTop: 6, textAlign: "center" }}>
+          Takes about 20–30 seconds.
+        </p>
+      )}
       {heatState === "error" && (
         <p className="small" style={{ color: "var(--error-ink)" }}>
           {heatErr}
