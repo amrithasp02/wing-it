@@ -1,0 +1,11 @@
+# Used by the Docker / Hugging Face Space build. Torch (CPU) is installed separately
+# in the Dockerfile; for local development use environment.yml instead.
+open-clip-torch
+pybioclip==2.1.6
+huggingface_hub
+numpy
+pandas
+pillow
+fastapi
+uvicorn[standard]
+python-multipart
