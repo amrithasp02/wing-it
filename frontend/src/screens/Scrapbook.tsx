@@ -110,19 +110,10 @@ export function Scrapbook() {
     return [...m.entries()];
   }, [shown]);
 
-  const species = new Set(sightings.filter((s) => s.species).map((s) => s.species!.scientific_name.toLowerCase())).size;
-  const quizzes = sightings.filter((s) => s.quiz && s.quiz.guess !== null);
-  const quizRight = quizzes.filter((s) => s.quiz!.matchedTop).length;
-
   return (
     <div className="screen">
       <TopBar />
       <h1>My scrapbook</h1>
-      <p className="sub">
-        Little encounters. Lasting memories.
-        {sightings.length > 0 && ` ${species} ${species === 1 ? "species" : "species"} so far.`}
-        {mode === "quick" && quizzes.length > 0 && ` Quiz: ${quizRight}/${quizzes.length} matched the model.`}
-      </p>
 
       {mode === "learning" && <ProgressPanel sightings={sightings} />}
 

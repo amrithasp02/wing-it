@@ -62,8 +62,8 @@ export function Home() {
   return (
     <div className="screen">
       <TopBar help />
-      <h1 className="hero">A little closer to the wild.</h1>
-      <p className="sub">Identify a bird. Keep the moment.</p>
+      <h1 className="hero">Wing It</h1>
+      <p className="sub">Your birdwatching companion</p>
       <ModeSwitch />
       <RefPhoto scientific="Turdus migratorius" common="American Robin" className="hero" />
       {picker.inputs}
@@ -232,20 +232,23 @@ export function Preview() {
         </div>
       )}
 
-      <label className="toggle">
-        <div>
-          <div style={{ fontWeight: 600 }}>Quiz me first</div>
-          <div className="small">Guess from a few options before the answer is shown. Good for learning.</div>
-        </div>
-        <input
-          type="checkbox"
-          checked={session.learnMode}
-          onChange={(e) => {
-            rememberQuizPref(mode, e.target.checked);
-            setSession((s) => (s ? { ...s, learnMode: e.target.checked } : s));
-          }}
-        />
-      </label>
+      {/* Learning mode always quizzes first, so the toggle is Quick-mode only. */}
+      {mode === "quick" && (
+        <label className="toggle">
+          <div>
+            <div style={{ fontWeight: 600 }}>Quiz me first</div>
+            <div className="small">Guess from a few options before the answer is shown. Good for learning.</div>
+          </div>
+          <input
+            type="checkbox"
+            checked={session.learnMode}
+            onChange={(e) => {
+              rememberQuizPref(mode, e.target.checked);
+              setSession((s) => (s ? { ...s, learnMode: e.target.checked } : s));
+            }}
+          />
+        </label>
+      )}
 
       <button className="btn primary" onClick={() => push({ name: "analyzing" })}>
         Identify this bird
