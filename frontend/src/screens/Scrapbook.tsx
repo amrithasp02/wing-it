@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
-import { displayName, useApp } from "../lib/app-context";
+import { displayName, quizDefault, useApp } from "../lib/app-context";
 import { dataUrlToPhoto, uid } from "../lib/api";
-import type { IdSource, Sighting, SpeciesRef } from "../lib/types";
+import { CONFIDENCE_LABEL, type Confidence, type IdSource, type Sighting, type SpeciesRef } from "../lib/types";
 import { Confirm, PhotoView, TopBar, formatDate, todayIso } from "../components/ui";
 
 export const SOURCE_LABEL: Record<IdSource, string> = {
@@ -38,7 +38,11 @@ export function SaveSighting({ species, source }: { species: SpeciesRef | null; 
       favorite: existing?.favorite ?? false,
       quiz:
         session.quizGuess !== undefined
-          ? { guess: session.quizGuess, matchedTop: session.quizGuess === session.result?.candidates[0]?.scientific_name }
+          ? {
+              guess: session.quizGuess,
+              matchedTop: session.quizGuess === session.result?.candidates[0]?.scientific_name,
+              confidence: session.quizConfidence,
+            }
           : existing?.quiz,
     };
     await saveSighting(s);
@@ -84,7 +88,7 @@ type Filter = "all" | "favorites" | "unidentified" | "pending";
 const INTRO_KEY = "wingit.scrapbookIntroSeen";
 
 export function Scrapbook() {
-  const { sightings, push, saveSighting, reset } = useApp();
+  const { sightings, push, saveSighting, reset, mode } = useApp();
   const [filter, setFilter] = useState<Filter>("all");
   const [intro, setIntro] = useState(localStorage.getItem(INTRO_KEY) !== "1");
   const pendingCount = sightings.filter((s) => s.source === "pending").length;
@@ -117,8 +121,10 @@ export function Scrapbook() {
       <p className="sub">
         Little encounters. Lasting memories.
         {sightings.length > 0 && ` ${species} ${species === 1 ? "species" : "species"} so far.`}
-        {quizzes.length > 0 && ` Quiz: ${quizRight}/${quizzes.length} matched the model.`}
+        {mode === "quick" && quizzes.length > 0 && ` Quiz: ${quizRight}/${quizzes.length} matched the model.`}
       </p>
+
+      {mode === "learning" && <ProgressPanel sightings={sightings} />}
 
       {intro && (
         <div className="callout soft" style={{ marginBottom: 14 }}>
@@ -196,10 +202,83 @@ export function Scrapbook() {
   );
 }
 
+/* ------------------------------------------------- progress (learning) */
+
+const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/**
+ * Learning-mode progress. There is no ground truth, so a quiz guess counts as
+ * "matched" when it equals the identification the user finally saved (after
+ * checking clues and comparing). The panel says so, to avoid overclaiming.
+ */
+function ProgressPanel({ sightings }: { sightings: Sighting[] }) {
+  const named = sightings.filter((s) => s.species);
+  const species = new Set(named.map((s) => s.species!.scientific_name.toLowerCase())).size;
+  const quizzed = named.filter((s) => s.quiz && s.quiz.guess);
+  const matched = (s: Sighting) => same(s.quiz!.guess!, s.species!.scientific_name);
+  const nMatched = quizzed.filter(matched).length;
+
+  const levels = (Object.keys(CONFIDENCE_LABEL) as Confidence[]).map((k) => {
+    const items = quizzed.filter((s) => s.quiz!.confidence === k);
+    const hit = items.filter(matched).length;
+    return { k, n: items.length, hit, rate: items.length ? hit / items.length : 0 };
+  });
+
+  const withAi = named.filter((s) => s.aiSuggestions.length > 0);
+  const keptAi = withAi.filter((s) => same(s.aiSuggestions[0].scientific_name, s.species!.scientific_name)).length;
+
+  const certain = levels.find((l) => l.k === "certain")!;
+  const guessing = levels.find((l) => l.k === "guessing")!;
+  let insight = "Make a few guesses with a confidence rating to see how well your confidence matches your results.";
+  if (certain.n >= 3 && certain.rate >= 0.8) insight = "When you're certain, you're usually right. Your confidence is well calibrated.";
+  else if (certain.n >= 3 && certain.rate < 0.6) insight = "Your \"certain\" guesses often change after comparing. Check the field marks before deciding.";
+  else if (guessing.n >= 3 && guessing.rate >= 0.7) insight = "You're doing better than you think on your \"just guessing\" picks.";
+  else if (quizzed.length >= 3) insight = "Keep going: a few more rated guesses will show a clearer pattern.";
+
+  return (
+    <div className="callout soft" style={{ marginBottom: 14 }}>
+      <h2>Your progress</h2>
+      <div className="stats">
+        <div className="stat">
+          <b>{species}</b>
+          <span>{species === 1 ? "species" : "species"} identified</span>
+        </div>
+        <div className="stat">
+          <b>{quizzed.length ? `${nMatched}/${quizzed.length}` : "–"}</b>
+          <span>guesses matched your final ID</span>
+        </div>
+      </div>
+
+      <div className="label" style={{ marginTop: 14 }}>
+        Confidence check
+      </div>
+      {levels.map((l) => (
+        <div key={l.k} className="conf-row">
+          <span className="name">{CONFIDENCE_LABEL[l.k]}</span>
+          <div className="track">
+            <div className="fill" style={{ width: `${Math.round(l.rate * 100)}%` }} />
+          </div>
+          <span className="num">{l.n ? `${l.hit}/${l.n} right` : "no guesses"}</span>
+        </div>
+      ))}
+      <p style={{ marginTop: 10, fontSize: 14 }}>{insight}</p>
+
+      {withAi.length > 0 && (
+        <p className="small" style={{ marginTop: 6 }}>
+          You kept the AI's top suggestion for {keptAi} of {withAi.length} sightings and chose differently for {withAi.length - keptAi}.
+        </p>
+      )}
+      <p className="small" style={{ marginTop: 6 }}>
+        "Right" means your guess matched the identification you saved after checking the clues.
+      </p>
+    </div>
+  );
+}
+
 /* ---------------------------------------------------------------- detail */
 
 export function Detail({ id }: { id: string }) {
-  const { sightings, push, saveSighting, removeSighting, pop, toast, setSession } = useApp();
+  const { sightings, push, saveSighting, removeSighting, pop, toast, setSession, mode } = useApp();
   const s = sightings.find((x) => x.id === id);
   const [photoIdx, setPhotoIdx] = useState(0);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -215,7 +294,7 @@ export function Detail({ id }: { id: string }) {
 
   const identifyNow = async () => {
     const photos = await Promise.all(s.photos.map(dataUrlToPhoto));
-    setSession({ photos, learnMode: localStorage.getItem("wingit.learnMode") === "1", result: null, editingId: s.id });
+    setSession({ photos, learnMode: quizDefault(mode), result: null, editingId: s.id });
     push({ name: "analyzing" });
   };
 
