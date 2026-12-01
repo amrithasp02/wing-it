@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { useApp } from "../lib/app-context";
+import { quizDefault, rememberQuizPref, useApp } from "../lib/app-context";
 import { ApiError, checkQuality, fileToPhoto, health, identify, uid } from "../lib/api";
 import type { Photo, PhotoQuality, Sighting } from "../lib/types";
 import { PhotoView, RefPhoto, TopBar, todayIso } from "../components/ui";
+import { ModeSwitch } from "./ModeChoice";
 
 const MAX_PHOTOS = 4;
-const LEARN_KEY = "wingit.learnMode";
 
 /** Hidden file inputs: one opens the camera on phones, one opens the library. */
 function usePhotoPicker(onPhotos: (p: Photo[]) => void) {
@@ -36,7 +36,7 @@ function usePhotoPicker(onPhotos: (p: Photo[]) => void) {
 }
 
 export function Home() {
-  const { push, setSession, reset, openHelp, sightings } = useApp();
+  const { push, setSession, reset, openHelp, sightings, mode } = useApp();
   const [status, setStatus] = useState<{ status: string; detail: string } | null | undefined>(undefined);
   const pending = sightings.filter((s) => s.source === "pending").length;
 
@@ -55,7 +55,7 @@ export function Home() {
   }, []);
 
   const picker = usePhotoPicker((photos) => {
-    setSession({ photos, learnMode: localStorage.getItem(LEARN_KEY) === "1", result: null });
+    setSession({ photos, learnMode: quizDefault(mode), result: null });
     push({ name: "preview" });
   });
 
@@ -64,6 +64,7 @@ export function Home() {
       <TopBar help />
       <h1 className="hero">A little closer to the wild.</h1>
       <p className="sub">Identify a bird. Keep the moment.</p>
+      <ModeSwitch />
       <RefPhoto scientific="Turdus migratorius" common="American Robin" className="hero" />
       {picker.inputs}
       <div className="row">
@@ -121,7 +122,7 @@ function ServiceStatus({ status }: { status: { status: string; detail: string } 
 }
 
 export function Preview() {
-  const { session, setSession, push, pop, saveSighting, toast, reset } = useApp();
+  const { session, setSession, push, pop, saveSighting, toast, reset, mode } = useApp();
   const [active, setActive] = useState(0);
   const [quality, setQuality] = useState<PhotoQuality[] | null>(null);
   const photos = session?.photos ?? [];
@@ -240,7 +241,7 @@ export function Preview() {
           type="checkbox"
           checked={session.learnMode}
           onChange={(e) => {
-            localStorage.setItem(LEARN_KEY, e.target.checked ? "1" : "0");
+            rememberQuizPref(mode, e.target.checked);
             setSession((s) => (s ? { ...s, learnMode: e.target.checked } : s));
           }}
         />

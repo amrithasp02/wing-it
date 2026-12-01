@@ -27,6 +27,18 @@ export function HelpSheet({ onClose }: { onClose: () => void }) {
           </li>
         </ol>
 
+        <h2>Two modes</h2>
+        <ul>
+          <li>
+            <b>Quick mode:</b> the answer comes first. Clues and comparisons are optional.
+          </li>
+          <li>
+            <b>Learning mode:</b> you guess first and say how sure you are, then see the model's answer. Your scrapbook shows how often your
+            guesses held up and whether your confidence matches your results.
+          </li>
+        </ul>
+        <p className="small">Switch modes any time from the home screen.</p>
+
         <h2>About the AI</h2>
         <ul>
           <li>
