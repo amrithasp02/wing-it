@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { useApp } from "../lib/app-context";
+import { quizDefault, rememberQuizPref, useApp } from "../lib/app-context";
 import { ApiError, checkQuality, fileToPhoto, health, identify, uid } from "../lib/api";
 import type { Photo, PhotoQuality, Sighting } from "../lib/types";
 import { PhotoView, RefPhoto, TopBar, todayIso } from "../components/ui";
+import { ModeSwitch } from "./ModeChoice";
 
 const MAX_PHOTOS = 4;
-const LEARN_KEY = "wingit.learnMode";
 
 /** Hidden file inputs: one opens the camera on phones, one opens the library. */
 function usePhotoPicker(onPhotos: (p: Photo[]) => void) {
@@ -36,7 +36,7 @@ function usePhotoPicker(onPhotos: (p: Photo[]) => void) {
 }
 
 export function Home() {
-  const { push, setSession, reset, openHelp, sightings } = useApp();
+  const { push, setSession, reset, openHelp, sightings, mode } = useApp();
   const [status, setStatus] = useState<{ status: string; detail: string } | null | undefined>(undefined);
   const pending = sightings.filter((s) => s.source === "pending").length;
 
@@ -55,15 +55,16 @@ export function Home() {
   }, []);
 
   const picker = usePhotoPicker((photos) => {
-    setSession({ photos, learnMode: localStorage.getItem(LEARN_KEY) === "1", result: null });
+    setSession({ photos, learnMode: quizDefault(mode), result: null });
     push({ name: "preview" });
   });
 
   return (
     <div className="screen">
       <TopBar help />
-      <h1 className="hero">A little closer to the wild.</h1>
-      <p className="sub">Identify a bird. Keep the moment.</p>
+      <h1 className="hero">Wing It</h1>
+      <p className="sub">Your birdwatching companion</p>
+      <ModeSwitch />
       <RefPhoto scientific="Turdus migratorius" common="American Robin" className="hero" />
       {picker.inputs}
       <div className="row">
@@ -121,7 +122,7 @@ function ServiceStatus({ status }: { status: { status: string; detail: string } 
 }
 
 export function Preview() {
-  const { session, setSession, push, pop, saveSighting, toast, reset } = useApp();
+  const { session, setSession, push, pop, saveSighting, toast, reset, mode } = useApp();
   const [active, setActive] = useState(0);
   const [quality, setQuality] = useState<PhotoQuality[] | null>(null);
   const photos = session?.photos ?? [];
@@ -231,20 +232,23 @@ export function Preview() {
         </div>
       )}
 
-      <label className="toggle">
-        <div>
-          <div style={{ fontWeight: 600 }}>Quiz me first</div>
-          <div className="small">Guess from a few options before the answer is shown. Good for learning.</div>
-        </div>
-        <input
-          type="checkbox"
-          checked={session.learnMode}
-          onChange={(e) => {
-            localStorage.setItem(LEARN_KEY, e.target.checked ? "1" : "0");
-            setSession((s) => (s ? { ...s, learnMode: e.target.checked } : s));
-          }}
-        />
-      </label>
+      {/* Learning mode always quizzes first, so the toggle is Quick-mode only. */}
+      {mode === "quick" && (
+        <label className="toggle">
+          <div>
+            <div style={{ fontWeight: 600 }}>Quiz me first</div>
+            <div className="small">Guess from a few options before the answer is shown. Good for learning.</div>
+          </div>
+          <input
+            type="checkbox"
+            checked={session.learnMode}
+            onChange={(e) => {
+              rememberQuizPref(mode, e.target.checked);
+              setSession((s) => (s ? { ...s, learnMode: e.target.checked } : s));
+            }}
+          />
+        </label>
+      )}
 
       <button className="btn primary" onClick={() => push({ name: "analyzing" })}>
         Identify this bird

@@ -1,7 +1,7 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { displayName, sessionSubject, useApp } from "../lib/app-context";
 import { fieldGuide } from "../lib/fieldmarks";
-import type { Candidate } from "../lib/types";
+import { CONFIDENCE_LABEL, type Candidate, type Confidence } from "../lib/types";
 import { MatchMeter, PhotoView, RefPhoto, TopBar, matchBand } from "../components/ui";
 
 const ref = (c: Candidate) => ({ scientific_name: c.scientific_name, common_name: displayName(c) });
@@ -202,18 +202,23 @@ export function CandidateRow({ c, onClick, selected, hidePct }: { c: Candidate; 
 /* ------------------------------------------------------------- quiz mode */
 
 export function Quiz() {
-  const { session, setSession, replace } = useApp();
+  const { session, setSession, replace, mode } = useApp();
   const result = session?.result;
+  const [picked, setPicked] = useState<string | null>(null); // Learning mode: chosen, waiting for confidence
+  useEffect(() => {
+    if (picked) document.getElementById("confidence")?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [picked]);
   const options = useMemo(() => {
     const opts = result?.candidates.slice(0, 3) ?? [];
     return [...opts].sort((a, b) => displayName(a).localeCompare(displayName(b))); // don't leak the ranking
   }, [result]);
   if (!session || !result) return null;
 
-  const answer = (guess: string | null) => {
-    setSession((s) => (s ? { ...s, quizGuess: guess } : s));
+  const answer = (guess: string | null, confidence?: Confidence) => {
+    setSession((s) => (s ? { ...s, quizGuess: guess, quizConfidence: confidence } : s));
     replace({ name: "result" });
   };
+  const learning = mode === "learning";
 
   return (
     <div className="screen">
@@ -222,8 +227,26 @@ export function Quiz() {
       <p className="sub">Compare your photo with these options. You'll see the model's answer after you pick.</p>
       <PhotoView src={session.photos[0].dataUrl} alt="Your bird photo" className="short" />
       {options.map((c) => (
-        <CandidateRow key={c.scientific_name} c={c} hidePct onClick={() => answer(c.scientific_name)} />
+        <CandidateRow
+          key={c.scientific_name}
+          c={c}
+          hidePct
+          selected={learning && picked === c.scientific_name}
+          onClick={() => (learning ? setPicked(c.scientific_name) : answer(c.scientific_name))}
+        />
       ))}
+      {learning && picked && (
+        <div className="callout soft" id="confidence">
+          <h2>How sure are you?</h2>
+          <div className="conf">
+            {(Object.keys(CONFIDENCE_LABEL) as Confidence[]).map((k) => (
+              <button key={k} onClick={() => answer(picked, k)}>
+                {CONFIDENCE_LABEL[k]}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <button className="btn ghost" onClick={() => answer(null)}>
         Not sure, just show me
       </button>
@@ -235,6 +258,7 @@ function QuizFeedback() {
   const { session, push } = useApp();
   const result = session!.result!;
   const guess = session!.quizGuess;
+  const confidence = session!.quizConfidence;
   const top = result.candidates[0];
   if (guess === null) return null;
   const picked = result.candidates.find((c) => c.scientific_name === guess);
@@ -248,6 +272,7 @@ function QuizFeedback() {
             ? "Check the clues to see what gives it away."
             : "But the model isn't confident either. Compare the look-alikes before saving."}
         </p>
+        {confidence && <p className="small" style={{ marginTop: 6 }}>You said: {CONFIDENCE_LABEL[confidence]}.</p>}
       </div>
     );
   }
@@ -255,6 +280,7 @@ function QuizFeedback() {
     <div className="callout warn" style={{ marginTop: 0 }}>
       <h2>You picked {displayName(picked)}</h2>
       <p>The model leans toward {displayName(top)}. Either could be right, so compare them and decide.</p>
+      {confidence && <p className="small" style={{ marginTop: 6 }}>You said: {CONFIDENCE_LABEL[confidence]}.</p>}
       <button className="btn" onClick={() => push({ name: "compare", subject: { ...sessionSubject(session), candidates: [top, picked] } })}>
         Compare {displayName(top)} and {displayName(picked)}
       </button>

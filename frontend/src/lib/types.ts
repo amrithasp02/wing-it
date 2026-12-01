@@ -71,8 +71,20 @@ export interface Sighting {
   aiSuggestions: Candidate[]; // snapshot of what the model said, for revisiting
   aiStatus: ResultStatus | null;
   favorite: boolean;
-  quiz?: { guess: string | null; matchedTop: boolean };
+  quiz?: { guess: string | null; matchedTop: boolean; confidence?: Confidence };
 }
+
+/** Quick mode = the original fast flow. Learning mode adds guess-first and progress tracking. */
+export type AppMode = "quick" | "learning";
+
+/** How sure the user said they were about a quiz guess (Learning mode). */
+export type Confidence = "guessing" | "fairly_sure" | "certain";
+
+export const CONFIDENCE_LABEL: Record<Confidence, string> = {
+  guessing: "Just guessing",
+  fairly_sure: "Fairly sure",
+  certain: "Certain",
+};
 
 /** The identification currently in progress. */
 export interface IdSession {
@@ -80,5 +92,6 @@ export interface IdSession {
   learnMode: boolean;
   result: IdentifyResult | null;
   quizGuess?: string | null; // scientific name, null = "not sure"
+  quizConfidence?: Confidence;
   editingId?: string; // set when (re)identifying an existing sighting
 }
