@@ -1,4 +1,4 @@
-import type { ExplainResult, IdentifyResult, Photo, PhotoQuality } from "./types";
+import type { ExplainResult, IdentifyResult, Photo, PhotoQuality, SpeciesTraits } from "./types";
 
 const BASE = import.meta.env.VITE_API_BASE ?? "";
 
@@ -60,6 +60,15 @@ export function explain(photo: Blob, scientificName: string) {
   form.append("photo", photo, "photo.jpg");
   form.append("scientific_name", scientificName);
   return post<ExplainResult>("/api/explain", form, 120000);
+}
+
+/** AVONET traits for a species card; null when there is no data for it. Throws when offline. */
+export async function speciesTraits(scientific: string, family?: string): Promise<SpeciesTraits | null> {
+  const qs = family ? `?family=${encodeURIComponent(family)}` : "";
+  const res = await fetch(`${BASE}/api/species/${encodeURIComponent(scientific)}${qs}`);
+  if (res.status === 404) return null;
+  if (!res.ok) throw new ApiError("server", "Couldn't load species facts.");
+  return ((await res.json()) as { traits: SpeciesTraits }).traits;
 }
 
 export async function health(): Promise<{ status: string; detail: string; model: string | null; species: number | null } | null> {

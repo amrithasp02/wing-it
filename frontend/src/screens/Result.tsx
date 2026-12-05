@@ -173,7 +173,8 @@ function lookAlikeTip(cands: Candidate[]): string | null {
   return null;
 }
 
-export function CandidateRow({ c, onClick, selected, hidePct }: { c: Candidate; onClick: () => void; selected?: boolean; hidePct?: boolean }) {
+/** `blind` (quiz): hide the score, nearby badge, and field-mark hint so nothing gives the answer away. */
+export function CandidateRow({ c, onClick, selected, blind }: { c: Candidate; onClick: () => void; selected?: boolean; blind?: boolean }) {
   const guide = fieldGuide(c.scientific_name, c.common_name);
   return (
     <button className={`cand ${selected ? "selected" : ""}`} onClick={onClick}>
@@ -183,14 +184,14 @@ export function CandidateRow({ c, onClick, selected, hidePct }: { c: Candidate; 
       <div className="body">
         <div className="name">{displayName(c)}</div>
         <div className="sci">{c.scientific_name}</div>
-        {guide && <div className="desc">{guide.marks[0]}</div>}
-        {!hidePct && (
+        {guide && !blind && <div className="desc">{guide.marks[0]}</div>}
+        {!blind && (
           <div style={{ marginTop: 4 }}>
             <NearbyBadge c={c} />
           </div>
         )}
       </div>
-      {!hidePct && (
+      {!blind && (
         <div className="pct" title={matchBand(c.score).label}>
           {Math.round(c.score * 100)}%
         </div>
@@ -199,12 +200,12 @@ export function CandidateRow({ c, onClick, selected, hidePct }: { c: Candidate; 
   );
 }
 
-/* ------------------------------------------------------------- quiz mode */
+/* ------------------------------------------------------------------ quiz */
 
 export function Quiz() {
-  const { session, setSession, replace, mode } = useApp();
+  const { session, setSession, replace } = useApp();
   const result = session?.result;
-  const [picked, setPicked] = useState<string | null>(null); // Learning mode: chosen, waiting for confidence
+  const [picked, setPicked] = useState<string | null>(null); // chosen, waiting for a confidence rating
   useEffect(() => {
     if (picked) document.getElementById("confidence")?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [picked]);
@@ -218,7 +219,6 @@ export function Quiz() {
     setSession((s) => (s ? { ...s, quizGuess: guess, quizConfidence: confidence } : s));
     replace({ name: "result" });
   };
-  const learning = mode === "learning";
 
   return (
     <div className="screen">
@@ -230,12 +230,12 @@ export function Quiz() {
         <CandidateRow
           key={c.scientific_name}
           c={c}
-          hidePct
-          selected={learning && picked === c.scientific_name}
-          onClick={() => (learning ? setPicked(c.scientific_name) : answer(c.scientific_name))}
+          blind
+          selected={picked === c.scientific_name}
+          onClick={() => setPicked(c.scientific_name)}
         />
       ))}
-      {learning && picked && (
+      {picked && (
         <div className="callout soft" id="confidence">
           <h2>How sure are you?</h2>
           <div className="conf">

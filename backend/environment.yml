@@ -16,3 +16,4 @@ dependencies:
       - fastapi
       - "uvicorn[standard]"
       - python-multipart
+      - openpyxl  # only for scripts/build_species_traits.py

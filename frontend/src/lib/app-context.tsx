@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import type { AppMode, Candidate, IdSession, IdSource, Sighting, SpeciesRef } from "./types";
+import type { Candidate, IdSession, IdSource, Sighting, SpeciesRef } from "./types";
 
 /** What a clues/compare/choose screen is looking at: an in-progress ID or a saved sighting. */
 export interface Subject {
@@ -20,7 +20,9 @@ export type Screen =
   | { name: "save"; species: SpeciesRef | null; source: IdSource }
   | { name: "scrapbook" }
   | { name: "detail"; id: string }
-  | { name: "edit"; id: string };
+  | { name: "edit"; id: string }
+  /** Species card for a saved sighting's species; `fresh` = shown right after saving. */
+  | { name: "species"; id: string; fresh?: boolean };
 
 export type Tab = "identify" | "scrapbook";
 
@@ -41,23 +43,15 @@ export interface AppApi {
   choose: (species: SpeciesRef | null, source: IdSource, subject?: Subject) => void;
   nearby: Set<string> | null;
   enableNearby: () => Promise<void>;
-  mode: AppMode;
-  setMode: (m: AppMode) => void;
 }
 
-export const MODE_KEY = "wingit.mode";
-const QUIZ_PREF_KEY = "wingit.learnMode"; // Quick mode's own "Quiz me first" preference
+const QUIZ_PREF_KEY = "wingit.learnMode";
 
-/**
- * Whether "Quiz me first" starts switched on for a new identification.
- * Learning mode: always on (the user can still turn it off for that photo).
- * Quick mode: the user's remembered preference, exactly as before.
- */
-export const quizDefault = (mode: AppMode) => mode === "learning" || localStorage.getItem(QUIZ_PREF_KEY) === "1";
+/** Whether "Quiz me first" starts switched on for a new identification: the user's last choice. */
+export const quizDefault = () => localStorage.getItem(QUIZ_PREF_KEY) === "1";
 
-/** Only Quick mode remembers the toggle, so Learning mode never changes Quick mode's behavior. */
-export function rememberQuizPref(mode: AppMode, on: boolean) {
-  if (mode === "quick") localStorage.setItem(QUIZ_PREF_KEY, on ? "1" : "0");
+export function rememberQuizPref(on: boolean) {
+  localStorage.setItem(QUIZ_PREF_KEY, on ? "1" : "0");
 }
 
 export const AppCtx = createContext<AppApi | null>(null);

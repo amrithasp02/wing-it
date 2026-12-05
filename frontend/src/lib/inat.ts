@@ -12,7 +12,10 @@ export interface TaxonInfo {
   commonName: string;
   photoUrl: string | null;
   photoAttribution: string | null;
-  summary: string | null;
+  summary: string | null; // first 2 sentences of the Wikipedia summary
+  about: string | null; // longer excerpt (up to 4 sentences) for species cards
+  wikipediaUrl: string | null;
+  family: { name: string; common: string | null } | null;
 }
 
 const cache = new Map<string, Promise<TaxonInfo | null>>();
@@ -24,7 +27,9 @@ function stripHtml(html: string): string {
 }
 
 function firstSentences(text: string, n = 2): string {
-  const parts = text.match(/[^.!?]+[.!?]+/g);
+  // iNaturalist cuts long summaries off with "..."; drop that unfinished sentence.
+  const whole = text.replace(/[^.!?]*\.\.\.\s*$/, "").trim() || text;
+  const parts = whole.match(/[^.!?]+[.!?]+/g);
   return parts ? parts.slice(0, n).join(" ").trim() : text;
 }
 
@@ -51,12 +56,22 @@ export function taxonInfo(scientific: string, common?: string): Promise<TaxonInf
           if (!t && common) t = await tryQuery(common);
           if (!t) return null;
           let summary: string | null = null;
+          let about: string | null = null;
+          let wikipediaUrl: string | null = null;
+          let family: TaxonInfo["family"] = null;
           try {
-            const full = await getJson(`${API}/taxa/${t.id}`);
-            const s = full.results?.[0]?.wikipedia_summary;
-            if (s) summary = firstSentences(stripHtml(s));
+            const full = (await getJson(`${API}/taxa/${t.id}`)).results?.[0];
+            const s = full?.wikipedia_summary;
+            if (s) {
+              const text = stripHtml(s);
+              summary = firstSentences(text);
+              about = firstSentences(text, 4);
+            }
+            if (full?.wikipedia_url) wikipediaUrl = String(full.wikipedia_url).replace(/ /g, "_");
+            const fam = (full?.ancestors ?? []).find((a: any) => a.rank === "family");
+            if (fam) family = { name: fam.name, common: fam.preferred_common_name ?? null };
           } catch {
-            /* summary is optional */
+            /* details are optional */
           }
           return {
             id: t.id,
@@ -65,6 +80,9 @@ export function taxonInfo(scientific: string, common?: string): Promise<TaxonInf
             photoUrl: t.default_photo?.medium_url ?? null,
             photoAttribution: t.default_photo?.attribution ?? null,
             summary,
+            about,
+            wikipediaUrl,
+            family,
           };
         } catch {
           cache.delete(key);

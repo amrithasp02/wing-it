@@ -44,6 +44,18 @@ export interface ExplainResult {
   elapsed_ms: number;
 }
 
+/** AVONET species-wide traits (raw codes; see lib/traits.ts for plain language). */
+export interface SpeciesTraits {
+  mass_g: number | null;
+  habitat: string | null;
+  habitat_density: 1 | 2 | 3 | null; // dense, semi-open, open
+  migration: 1 | 2 | 3 | null; // resident, partial, migratory
+  diet: string | null;
+  lifestyle: string | null;
+  family: string | null;
+  order: string | null;
+}
+
 /** A photo the user picked, resized on-device. */
 export interface Photo {
   id: string;
@@ -74,10 +86,7 @@ export interface Sighting {
   quiz?: { guess: string | null; matchedTop: boolean; confidence?: Confidence };
 }
 
-/** Quick mode = the original fast flow. Learning mode adds guess-first and progress tracking. */
-export type AppMode = "quick" | "learning";
-
-/** How sure the user said they were about a quiz guess (Learning mode). */
+/** How sure the user said they were about a quiz guess. */
 export type Confidence = "guessing" | "fairly_sure" | "certain";
 
 export const CONFIDENCE_LABEL: Record<Confidence, string> = {

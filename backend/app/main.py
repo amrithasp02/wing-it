@@ -8,6 +8,7 @@ Endpoints
     POST /api/quality   photos=...   fast photo checks, no model
     POST /api/identify  photos=...   1-4 photos of one bird -> result state + candidates
     POST /api/explain   photo, scientific_name -> occlusion heat-map grid
+    GET  /api/species/{scientific_name}?family=  traits for a species card (AVONET; no model needed)
 
 Photos are processed in memory and never written to disk or logged.
 
@@ -29,7 +30,7 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from . import quality
+from . import quality, traits
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("wingit")
@@ -143,6 +144,14 @@ async def explain(photo: UploadFile = File(...), scientific_name: str = Form(...
         result = ident.explain(image, scientific_name)
     result["elapsed_ms"] = int((time.time() - t0) * 1000)
     return result
+
+
+@app.get("/api/species/{scientific_name}")
+def species(scientific_name: str, family: str | None = None) -> dict:
+    found = traits.lookup(scientific_name, family)
+    if found is None:
+        raise HTTPException(404, f"No trait data for: {scientific_name}")
+    return {"scientific_name": scientific_name, "traits": found, "source": "AVONET", "citation": traits.citation()}
 
 
 # Serve the built frontend last so /api/* routes take precedence.

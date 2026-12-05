@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppCtx, MODE_KEY, type AppApi, type Screen, type Subject, type Tab } from "./lib/app-context";
+import { AppCtx, type AppApi, type Screen, type Subject, type Tab } from "./lib/app-context";
 import { deleteSighting, listSightings, putSighting } from "./lib/db";
 import { nearbySpecies } from "./lib/inat";
-import type { AppMode, IdSession, IdSource, Sighting, SpeciesRef } from "./lib/types";
+import type { IdSession, IdSource, Sighting, SpeciesRef } from "./lib/types";
 import { Toast } from "./components/ui";
 import { HelpSheet } from "./components/HelpSheet";
 import { Analyzing, Home, Preview } from "./screens/Identify";
 import { Quiz, Result } from "./screens/Result";
 import { ChooseId, Clues, Compare } from "./screens/Explore";
 import { Detail, EditSighting, SaveSighting, Scrapbook } from "./screens/Scrapbook";
-import { ModeChoice } from "./screens/ModeChoice";
+import { SpeciesCard } from "./screens/SpeciesCard";
 
 type Stacks = Record<Tab, Screen[]>;
 const ROOT: Stacks = { identify: [{ name: "home" }], scrapbook: [{ name: "scrapbook" }] };
@@ -22,14 +22,6 @@ export default function App() {
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [help, setHelp] = useState(false);
   const [nearby, setNearby] = useState<Set<string> | null>(null);
-  const [mode, setModeState] = useState<AppMode | null>(() => {
-    const m = localStorage.getItem(MODE_KEY);
-    return m === "quick" || m === "learning" ? m : null; // null = first launch, ask
-  });
-  const setMode = (m: AppMode) => {
-    localStorage.setItem(MODE_KEY, m);
-    setModeState(m);
-  };
   const toastTimer = useRef<number | undefined>(undefined);
   const tabRef = useRef(tab);
   tabRef.current = tab;
@@ -125,8 +117,6 @@ export default function App() {
       setNearby(set);
       toast(`Found ${set.size} bird species reported near you`);
     },
-    mode: mode ?? "quick",
-    setMode,
   };
 
   const switchTab = (t: Tab) => {
@@ -137,21 +127,15 @@ export default function App() {
   return (
     <AppCtx.Provider value={api}>
       <div className="app">
-        {mode === null ? (
-          <ModeChoice />
-        ) : (
-          <>
-            <ScreenView screen={current} />
-            <nav className="tabbar">
-              <button className={tab === "identify" ? "on" : ""} onClick={() => switchTab("identify")}>
-                Identify
-              </button>
-              <button className={tab === "scrapbook" ? "on" : ""} onClick={() => switchTab("scrapbook")}>
-                Scrapbook
-              </button>
-            </nav>
-          </>
-        )}
+        <ScreenView screen={current} />
+        <nav className="tabbar">
+          <button className={tab === "identify" ? "on" : ""} onClick={() => switchTab("identify")}>
+            Identify
+          </button>
+          <button className={tab === "scrapbook" ? "on" : ""} onClick={() => switchTab("scrapbook")}>
+            Scrapbook
+          </button>
+        </nav>
         <Toast msg={toastMsg} />
         {help && <HelpSheet onClose={() => setHelp(false)} />}
       </div>
@@ -185,5 +169,7 @@ function ScreenView({ screen }: { screen: Screen }) {
       return <Detail id={screen.id} />;
     case "edit":
       return <EditSighting id={screen.id} />;
+    case "species":
+      return <SpeciesCard key={screen.id} id={screen.id} fresh={screen.fresh} />;
   }
 }

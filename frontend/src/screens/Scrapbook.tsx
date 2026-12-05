@@ -48,7 +48,12 @@ export function SaveSighting({ species, source }: { species: SpeciesRef | null; 
     await saveSighting(s);
     setSession(null);
     toast(existing ? "Sighting updated" : "Saved to your scrapbook");
-    reset("scrapbook", [{ name: "scrapbook" }, { name: "detail", id: s.id }]);
+    // A named bird goes straight to its species card, so every save teaches something.
+    reset("scrapbook", [
+      { name: "scrapbook" },
+      { name: "detail", id: s.id },
+      ...(s.species ? [{ name: "species" as const, id: s.id, fresh: true }] : []),
+    ]);
   };
 
   return (
@@ -88,7 +93,7 @@ type Filter = "all" | "favorites" | "unidentified" | "pending";
 const INTRO_KEY = "wingit.scrapbookIntroSeen";
 
 export function Scrapbook() {
-  const { sightings, push, saveSighting, reset, mode } = useApp();
+  const { sightings, push, saveSighting, reset } = useApp();
   const [filter, setFilter] = useState<Filter>("all");
   const [intro, setIntro] = useState(localStorage.getItem(INTRO_KEY) !== "1");
   const pendingCount = sightings.filter((s) => s.source === "pending").length;
@@ -115,7 +120,7 @@ export function Scrapbook() {
       <TopBar />
       <h1>My scrapbook</h1>
 
-      {mode === "learning" && <ProgressPanel sightings={sightings} />}
+      {sightings.some((s) => s.species) && <ProgressPanel sightings={sightings} />}
 
       {intro && (
         <div className="callout soft" style={{ marginBottom: 14 }}>
@@ -193,12 +198,12 @@ export function Scrapbook() {
   );
 }
 
-/* ------------------------------------------------- progress (learning) */
+/* -------------------------------------------------------------- progress */
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
- * Learning-mode progress. There is no ground truth, so a quiz guess counts as
+ * Learning progress. There is no ground truth, so a quiz guess counts as
  * "matched" when it equals the identification the user finally saved (after
  * checking clues and comparing). The panel says so, to avoid overclaiming.
  */
@@ -269,7 +274,7 @@ function ProgressPanel({ sightings }: { sightings: Sighting[] }) {
 /* ---------------------------------------------------------------- detail */
 
 export function Detail({ id }: { id: string }) {
-  const { sightings, push, saveSighting, removeSighting, pop, toast, setSession, mode } = useApp();
+  const { sightings, push, saveSighting, removeSighting, pop, toast, setSession } = useApp();
   const s = sightings.find((x) => x.id === id);
   const [photoIdx, setPhotoIdx] = useState(0);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -285,7 +290,7 @@ export function Detail({ id }: { id: string }) {
 
   const identifyNow = async () => {
     const photos = await Promise.all(s.photos.map(dataUrlToPhoto));
-    setSession({ photos, learnMode: quizDefault(mode), result: null, editingId: s.id });
+    setSession({ photos, learnMode: quizDefault(), result: null, editingId: s.id });
     push({ name: "analyzing" });
   };
 
@@ -336,6 +341,11 @@ export function Detail({ id }: { id: string }) {
           {s.favorite ? "♥ Favorited" : "♡ Favorite"}
         </button>
       </div>
+      {s.species && (
+        <button className="btn primary" onClick={() => push({ name: "species", id: s.id })}>
+          Species card: how to recognize it
+        </button>
+      )}
       {s.species && (
         <button className="btn" onClick={() => push({ name: "clues", subject, species: s.species! })}>
           Revisit identification clues
