@@ -18,10 +18,13 @@ wing-it/
 ├── backend/    FastAPI + BioCLIP 2 (pybioclip / open_clip)
 │   ├── app/identifier.py     model, decision rule, occlusion explanations
 │   ├── app/quality.py        blur / size / exposure checks (no model)
+│   ├── app/traits.py         species traits for species cards (AVONET, no model)
+│   ├── app/species_traits.json   prebuilt AVONET table (~1.4 MB, committed)
 │   ├── app/main.py           API
-│   └── scripts/build_bird_index.py   one-time bird label index
+│   ├── scripts/build_bird_index.py       one-time bird label index
+│   └── scripts/build_species_traits.py   rebuilds species_traits.json from AVONET
 └── frontend/   Vite + React + TypeScript
-    └── src/screens/          Identify, Result, Explore (clues/compare/choose), Scrapbook
+    └── src/screens/          Identify, Result, Explore (clues/compare/choose), SpeciesCard, Review, Scrapbook
 ```
 
 ## Run it
@@ -68,7 +71,8 @@ Deploy, and redeploy after every change, from the repo root:
 ```bash
 hf upload <your-username>/wing-it . . --repo-type space --commit-message "Update app" \
   --exclude "**/node_modules/**" --exclude "frontend/dist/**" \
-  --exclude "**/__pycache__/**" --exclude "**/.DS_Store"
+  --exclude "**/__pycache__/**" --exclude "**/.DS_Store" \
+  --exclude "backend/data/avonet.xlsx"
 ```
 
 - Make sure `backend/data/bird_index.npz` (18 MB) exists before uploading; `hf upload` handles large files without git-lfs.
@@ -98,3 +102,27 @@ hf upload <your-username>/wing-it . . --repo-type space --commit-message "Update
 6. **"Where the model looked"** uses occlusion sensitivity. We hide 64-px patches of the 224-px input and measure how much the chosen species' probability drops (~3 s on MPS). This is a faithful view of what the model relied on, not a generic saliency guess.
 
 Match strengths are softmax scores, not calibrated probabilities. The UI labels them "Strong / Good / Possible / Weak match" and never presents them as certainty.
+
+## Species facts
+
+Species cards show size, diet, habitat, lifestyle, and migration from **AVONET**, an open dataset of traits for all ~11,000 bird species.
+It covers 95.8% of the identifier's 11,131 bird labels and over 99% of the 500 birds most often observed on iNaturalist.
+`GET /api/species/{scientific_name}?family=` returns a species' traits; passing the family lets renamed genera match (e.g. *Ardea ibis* → *Bubulcus ibis*).
+Values are species-wide averages, and the UI words them that way ("usually", "often"). Sizes are compared with familiar birds by body mass.
+
+`backend/app/species_traits.json` is prebuilt and committed. Rebuild it only when AVONET or the bird label set changes:
+
+```bash
+cd backend
+pip install openpyxl                       # only needed for this script
+python scripts/build_species_traits.py     # downloads AVONET (~21 MB) to backend/data/
+```
+
+## Data sources and credits
+
+- **AVONET** species traits: Tobias, J.A. et al. (2022). AVONET: morphological, ecological and geographical data for all birds.
+  *Ecology Letters* 25: 581–597. [doi:10.1111/ele.13898](https://doi.org/10.1111/ele.13898).
+  Dataset: [doi:10.6084/m9.figshare.16586228](https://doi.org/10.6084/m9.figshare.16586228) (version 7).
+- **BioCLIP 2** and **TreeOfLife-200M**: Imageomics Institute ([imageomics/bioclip-2](https://huggingface.co/imageomics/bioclip-2)).
+- **iNaturalist**: reference photos (credited per photo), species search, and nearby observations, via the public API.
+- **Field marks** in `frontend/src/lib/fieldmarks.ts` are written by Team Wing It.

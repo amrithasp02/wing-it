@@ -3,7 +3,6 @@ import { quizDefault, rememberQuizPref, useApp } from "../lib/app-context";
 import { ApiError, checkQuality, fileToPhoto, health, identify, uid } from "../lib/api";
 import type { Photo, PhotoQuality, Sighting } from "../lib/types";
 import { PhotoView, RefPhoto, TopBar, todayIso } from "../components/ui";
-import { ModeSwitch } from "./ModeChoice";
 
 const MAX_PHOTOS = 4;
 
@@ -36,7 +35,7 @@ function usePhotoPicker(onPhotos: (p: Photo[]) => void) {
 }
 
 export function Home() {
-  const { push, setSession, reset, openHelp, sightings, mode } = useApp();
+  const { push, setSession, reset, openHelp, sightings } = useApp();
   const [status, setStatus] = useState<{ status: string; detail: string } | null | undefined>(undefined);
   const pending = sightings.filter((s) => s.source === "pending").length;
 
@@ -55,7 +54,7 @@ export function Home() {
   }, []);
 
   const picker = usePhotoPicker((photos) => {
-    setSession({ photos, learnMode: quizDefault(mode), result: null });
+    setSession({ photos, learnMode: quizDefault(), result: null });
     push({ name: "preview" });
   });
 
@@ -64,7 +63,6 @@ export function Home() {
       <TopBar help />
       <h1 className="hero">Wing It</h1>
       <p className="sub">Your birdwatching companion</p>
-      <ModeSwitch />
       <RefPhoto scientific="Turdus migratorius" common="American Robin" className="hero" />
       {picker.inputs}
       <div className="row">
@@ -82,8 +80,8 @@ export function Home() {
       <div className="callout soft">
         <h2>How it works</h2>
         <p>
-          Snap or upload a bird photo. You'll get a likely match right away. Then you can check the clues, compare look-alikes, and decide
-          what goes in your scrapbook. <button className="link" onClick={openHelp}>More about the AI</button>
+          Snap or upload a bird photo and get a likely match. Check the clues, decide what goes in your scrapbook, and get a species card
+          with tips for spotting it next time. <button className="link" onClick={openHelp}>More about the AI</button>
         </p>
       </div>
       <button className="btn" onClick={() => reset("scrapbook", [{ name: "scrapbook" }])}>
@@ -122,7 +120,7 @@ function ServiceStatus({ status }: { status: { status: string; detail: string } 
 }
 
 export function Preview() {
-  const { session, setSession, push, pop, saveSighting, toast, reset, mode } = useApp();
+  const { session, setSession, push, pop, saveSighting, toast, reset } = useApp();
   const [active, setActive] = useState(0);
   const [quality, setQuality] = useState<PhotoQuality[] | null>(null);
   const photos = session?.photos ?? [];
@@ -232,23 +230,20 @@ export function Preview() {
         </div>
       )}
 
-      {/* Learning mode always quizzes first, so the toggle is Quick-mode only. */}
-      {mode === "quick" && (
-        <label className="toggle">
-          <div>
-            <div style={{ fontWeight: 600 }}>Quiz me first</div>
-            <div className="small">Guess from a few options before the answer is shown. Good for learning.</div>
-          </div>
-          <input
-            type="checkbox"
-            checked={session.learnMode}
-            onChange={(e) => {
-              rememberQuizPref(mode, e.target.checked);
-              setSession((s) => (s ? { ...s, learnMode: e.target.checked } : s));
-            }}
-          />
-        </label>
-      )}
+      <label className="toggle">
+        <div>
+          <div style={{ fontWeight: 600 }}>Quiz me first</div>
+          <div className="small">Guess from a few options and say how sure you are before the answer is shown. Good for learning.</div>
+        </div>
+        <input
+          type="checkbox"
+          checked={session.learnMode}
+          onChange={(e) => {
+            rememberQuizPref(e.target.checked);
+            setSession((s) => (s ? { ...s, learnMode: e.target.checked } : s));
+          }}
+        />
+      </label>
 
       <button className="btn primary" onClick={() => push({ name: "analyzing" })}>
         Identify this bird
