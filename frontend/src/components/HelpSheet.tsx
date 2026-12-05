@@ -34,6 +34,14 @@ export function HelpSheet({ onClose }: { onClose: () => void }) {
             and diet. Open it again from any sighting.
           </li>
           <li>
+            <b>Review:</b> your scrapbook quizzes you on birds you've saved, using your own photos. Birds you get right come back less often
+            (after 1, 3, 7, 14, then 30 days); ones you miss come back sooner.
+          </li>
+          <li>
+            <b>Species collection:</b> switch your scrapbook to Species to see every bird you've found, numbered in the order you found them,
+            with how well you know each one.
+          </li>
+          <li>
             <b>Quiz me first</b> (optional): guess from a few options and say how sure you are before seeing the model's answer. Your scrapbook
             shows how often your guesses held up.
           </li>

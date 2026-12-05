@@ -155,3 +155,7 @@ export function fieldGuide(scientific?: string, common?: string): FieldGuide | n
     null
   );
 }
+
+/** Every species with hand-written field marks (used as fallback quiz options). */
+export const guidedSpecies = (): { scientific_name: string; common_name: string }[] =>
+  GUIDES.map((g) => ({ scientific_name: g.scientific, common_name: g.common }));

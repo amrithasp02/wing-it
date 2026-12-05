@@ -24,7 +24,7 @@ wing-it/
 │   ├── scripts/build_bird_index.py       one-time bird label index
 │   └── scripts/build_species_traits.py   rebuilds species_traits.json from AVONET
 └── frontend/   Vite + React + TypeScript
-    └── src/screens/          Identify, Result, Explore (clues/compare/choose), SpeciesCard, Scrapbook
+    └── src/screens/          Identify, Result, Explore (clues/compare/choose), SpeciesCard, Review, Scrapbook
 ```
 
 ## Run it

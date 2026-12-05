@@ -10,6 +10,7 @@ import { Quiz, Result } from "./screens/Result";
 import { ChooseId, Clues, Compare } from "./screens/Explore";
 import { Detail, EditSighting, SaveSighting, Scrapbook } from "./screens/Scrapbook";
 import { SpeciesCard } from "./screens/SpeciesCard";
+import { Review } from "./screens/Review";
 
 type Stacks = Record<Tab, Screen[]>;
 const ROOT: Stacks = { identify: [{ name: "home" }], scrapbook: [{ name: "scrapbook" }] };
@@ -171,5 +172,7 @@ function ScreenView({ screen }: { screen: Screen }) {
       return <EditSighting id={screen.id} />;
     case "species":
       return <SpeciesCard key={screen.id} id={screen.id} fresh={screen.fresh} />;
+    case "review":
+      return <Review practice={screen.practice} />;
   }
 }

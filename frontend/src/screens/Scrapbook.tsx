@@ -3,6 +3,8 @@ import { displayName, quizDefault, useApp } from "../lib/app-context";
 import { dataUrlToPhoto, uid } from "../lib/api";
 import { CONFIDENCE_LABEL, type Confidence, type IdSource, type Sighting, type SpeciesRef } from "../lib/types";
 import { Confirm, PhotoView, TopBar, formatDate, todayIso } from "../components/ui";
+import { collection, type SpeciesEntry } from "../lib/collection";
+import { MASTERY_LABEL, dueEntries, loadReview, mastery, type ReviewState } from "../lib/review";
 
 export const SOURCE_LABEL: Record<IdSource, string> = {
   ai_confirmed: "AI suggestion, confirmed by you",
@@ -90,11 +92,20 @@ export function SaveSighting({ species, source }: { species: SpeciesRef | null; 
 /* ------------------------------------------------------------- scrapbook */
 
 type Filter = "all" | "favorites" | "unidentified" | "pending";
+type View = "sightings" | "species";
 const INTRO_KEY = "wingit.scrapbookIntroSeen";
+const VIEW_KEY = "wingit.scrapbookView";
 
 export function Scrapbook() {
   const { sightings, push, saveSighting, reset } = useApp();
   const [filter, setFilter] = useState<Filter>("all");
+  const [view, setViewState] = useState<View>(() => (localStorage.getItem(VIEW_KEY) === "species" ? "species" : "sightings"));
+  const setView = (v: View) => {
+    localStorage.setItem(VIEW_KEY, v);
+    setViewState(v);
+  };
+  const entries = useMemo(() => collection(sightings), [sightings]);
+  const review = useMemo(() => loadReview(), []); // re-read each time the scrapbook is shown
   const [intro, setIntro] = useState(localStorage.getItem(INTRO_KEY) !== "1");
   const pendingCount = sightings.filter((s) => s.source === "pending").length;
 
@@ -120,81 +131,191 @@ export function Scrapbook() {
       <TopBar />
       <h1>My scrapbook</h1>
 
-      {sightings.some((s) => s.species) && <ProgressPanel sightings={sightings} />}
+      {entries.length > 0 && <ReviewPrompt entries={entries} review={review} />}
 
-      {intro && (
-        <div className="callout soft" style={{ marginBottom: 14 }}>
-          <h2>Your private field journal</h2>
-          <p>Every bird you save lands here with its photo, date, and notes. Revisit the clues later, fix an ID, or favorite the moments you love.</p>
-          <button
-            className="link"
-            style={{ marginTop: 8 }}
-            onClick={() => {
-              localStorage.setItem(INTRO_KEY, "1");
-              setIntro(false);
-            }}
-          >
-            Got it
-          </button>
-        </div>
-      )}
-
-      <div className="chips">
-        {(
-          [
-            ["all", "All"],
-            ["favorites", "Favorites"],
-            ["unidentified", "Unidentified"],
-            ...(pendingCount ? ([["pending", `To identify (${pendingCount})`]] as const) : []),
-          ] as [Filter, string][]
-        ).map(([f, label]) => (
-          <button key={f} className={`chip ${filter === f ? "on" : ""}`} onClick={() => setFilter(f)}>
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {shown.length === 0 && (
-        <div className="empty">
-          <p>{sightings.length === 0 ? "No sightings yet. Your first bird is out there." : "Nothing here yet."}</p>
-          {sightings.length === 0 && (
-            <button className="btn primary" onClick={() => reset("identify", [{ name: "home" }])}>
-              Identify a bird
+      {sightings.length > 0 && (
+        <div className="seg" role="tablist" aria-label="Scrapbook view">
+          {(["sightings", "species"] as View[]).map((v) => (
+            <button key={v} role="tab" aria-selected={view === v} className={view === v ? "on" : ""} onClick={() => setView(v)}>
+              {v === "sightings" ? `Sightings (${sightings.length})` : `Species (${entries.length})`}
             </button>
-          )}
+          ))}
         </div>
       )}
 
-      {groups.map(([month, items]) => (
-        <div key={month}>
-          <div className="label">
-            {formatDate(month + "-01", { month: "long", year: "numeric" })} · {items.length} {items.length === 1 ? "sighting" : "sightings"}
-          </div>
-          <div className="grid">
-            {items.map((s) => (
-              <div key={s.id} style={{ position: "relative" }}>
-                <button className="tile" style={{ width: "100%" }} onClick={() => push({ name: "detail", id: s.id })}>
-                  <PhotoView src={s.photos[0]} alt="" className="square" />
-                  <div className="t">{s.species ? displayName(s.species) : s.source === "pending" ? "Not identified yet" : "Unidentified"}</div>
-                  <div className="m">
-                    {formatDate(s.date)}
-                    {s.place && ` · ${s.place}`}
-                  </div>
-                  <div className="m">{SOURCE_LABEL[s.source]}</div>
-                </button>
-                <button
-                  className={`heart ${s.favorite ? "on" : ""}`}
-                  aria-label={s.favorite ? "Remove from favorites" : "Add to favorites"}
-                  onClick={() => saveSighting({ ...s, favorite: !s.favorite })}
-                >
-                  {s.favorite ? "♥" : "♡"}
-                </button>
-              </div>
+      {view === "species" && sightings.length > 0 ? (
+        <SpeciesView entries={entries} review={review} sightings={sightings} />
+      ) : (
+        <>
+          {intro && (
+            <div className="callout soft" style={{ marginBottom: 14 }}>
+              <h2>Your private field journal</h2>
+              <p>Every bird you save lands here with its photo, date, and notes. Revisit the clues later, fix an ID, or favorite the moments you love.</p>
+              <button
+                className="link"
+                style={{ marginTop: 8 }}
+                onClick={() => {
+                  localStorage.setItem(INTRO_KEY, "1");
+                  setIntro(false);
+                }}
+              >
+                Got it
+              </button>
+            </div>
+          )}
+
+          <div className="chips">
+            {(
+              [
+                ["all", "All"],
+                ["favorites", "Favorites"],
+                ["unidentified", "Unidentified"],
+                ...(pendingCount ? ([["pending", `To identify (${pendingCount})`]] as const) : []),
+              ] as [Filter, string][]
+            ).map(([f, label]) => (
+              <button key={f} className={`chip ${filter === f ? "on" : ""}`} onClick={() => setFilter(f)}>
+                {label}
+              </button>
             ))}
           </div>
-        </div>
-      ))}
+
+          {shown.length === 0 && (
+            <div className="empty">
+              <p>{sightings.length === 0 ? "No sightings yet. Your first bird is out there." : "Nothing here yet."}</p>
+              {sightings.length === 0 && (
+                <button className="btn primary" onClick={() => reset("identify", [{ name: "home" }])}>
+                  Identify a bird
+                </button>
+              )}
+            </div>
+          )}
+
+          {groups.map(([month, items]) => (
+            <div key={month}>
+              <div className="label">
+                {formatDate(month + "-01", { month: "long", year: "numeric" })} · {items.length} {items.length === 1 ? "sighting" : "sightings"}
+              </div>
+              <div className="grid">
+                {items.map((s) => (
+                  <div key={s.id} style={{ position: "relative" }}>
+                    <button className="tile" style={{ width: "100%" }} onClick={() => push({ name: "detail", id: s.id })}>
+                      <PhotoView src={s.photos[0]} alt="" className="square" />
+                      <div className="t">{s.species ? displayName(s.species) : s.source === "pending" ? "Not identified yet" : "Unidentified"}</div>
+                      <div className="m">
+                        {formatDate(s.date)}
+                        {s.place && ` · ${s.place}`}
+                      </div>
+                      <div className="m">{SOURCE_LABEL[s.source]}</div>
+                    </button>
+                    <button
+                      className={`heart ${s.favorite ? "on" : ""}`}
+                      aria-label={s.favorite ? "Remove from favorites" : "Add to favorites"}
+                      onClick={() => saveSighting({ ...s, favorite: !s.favorite })}
+                    >
+                      {s.favorite ? "♥" : "♡"}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </>
+      )}
     </div>
+  );
+}
+
+/* ---------------------------------------------------------------- review */
+
+function ReviewPrompt({ entries, review }: { entries: SpeciesEntry[]; review: ReviewState }) {
+  const { push } = useApp();
+  const due = dueEntries(entries, review).length;
+  const nextDue = Math.min(...entries.map((e) => review[e.key]?.due ?? Infinity));
+  return (
+    <div className="callout soft review-prompt">
+      {due > 0 ? (
+        <>
+          <h2>
+            {due} {due === 1 ? "bird" : "birds"} to review
+          </h2>
+          <p>Name the birds in your own photos. The ones you miss come back sooner.</p>
+          <button className="btn primary" onClick={() => push({ name: "review" })}>
+            Start review
+          </button>
+        </>
+      ) : (
+        <>
+          <h2>All caught up</h2>
+          <p>
+            Next review{" "}
+            {!Number.isFinite(nextDue)
+              ? "soon"
+              : new Date(nextDue).toDateString() === new Date().toDateString()
+                ? "later today"
+                : new Date(nextDue).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+            .{" "}
+            <button className="link" onClick={() => push({ name: "review", practice: true })}>
+              Practice anyway
+            </button>
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
+/* --------------------------------------------------------------- species */
+
+const MASTERY_STEPS = ["learning", "familiar", "mastered"] as const;
+
+function SpeciesView({ entries, review, sightings }: { entries: SpeciesEntry[]; review: ReviewState; sightings: Sighting[] }) {
+  const { push, nearby } = useApp();
+  const mastered = entries.filter((e) => mastery(review[e.key]) === "mastered").length;
+  const local = nearby ? entries.filter((e) => nearby.has(e.key)).length : null;
+  const quizzed = sightings.some((s) => s.species && s.quiz?.guess);
+
+  if (entries.length === 0) {
+    return (
+      <div className="empty">
+        <p>No identified species yet. Each new bird you identify and save gets a numbered spot here.</p>
+      </div>
+    );
+  }
+  return (
+    <>
+      <p className="sub" style={{ margin: "14px 0 0" }}>
+        {entries.length} species found · {mastered} mastered
+        {local !== null && nearby && ` · ${local} of ${nearby.size} reported near you`}
+      </p>
+      <div className="grid" style={{ marginTop: 12 }}>
+        {entries.map((e) => {
+          const m = mastery(review[e.key]);
+          const level = MASTERY_STEPS.indexOf(m as (typeof MASTERY_STEPS)[number]) + 1; // 0 for "new"
+          return (
+            <button key={e.key} className="tile dex" onClick={() => push({ name: "species", id: e.latest.id })}>
+              <PhotoView src={e.cover} alt="" className="square" />
+              <span className="dex-no">#{String(e.number).padStart(3, "0")}</span>
+              <div className="t">{displayName(e.species)}</div>
+              <div className="m">
+                Seen {e.sightings.length}× · since {formatDate(e.first.date)}
+              </div>
+              <div className="mastery" aria-label={`Review progress: ${MASTERY_LABEL[m]}`}>
+                {MASTERY_STEPS.map((_, i) => (
+                  <span key={i} className={i < level ? "on" : ""} />
+                ))}
+                <em>{MASTERY_LABEL[m]}</em>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+      {quizzed && (
+        <details className="more" style={{ marginTop: 16 }}>
+          <summary>Your quiz-first guesses</summary>
+          <ProgressPanel sightings={sightings} />
+        </details>
+      )}
+    </>
   );
 }
 
@@ -233,7 +354,7 @@ function ProgressPanel({ sightings }: { sightings: Sighting[] }) {
 
   return (
     <div className="callout soft" style={{ marginBottom: 14 }}>
-      <h2>Your progress</h2>
+      <h2>How your guesses held up</h2>
       <div className="stats">
         <div className="stat">
           <b>{species}</b>

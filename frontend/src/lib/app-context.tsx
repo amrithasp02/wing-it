@@ -22,7 +22,9 @@ export type Screen =
   | { name: "detail"; id: string }
   | { name: "edit"; id: string }
   /** Species card for a saved sighting's species; `fresh` = shown right after saving. */
-  | { name: "species"; id: string; fresh?: boolean };
+  | { name: "species"; id: string; fresh?: boolean }
+  /** Flashcard review of due species; `practice` reviews any species, even if none are due. */
+  | { name: "review"; practice?: boolean };
 
 export type Tab = "identify" | "scrapbook";
 
